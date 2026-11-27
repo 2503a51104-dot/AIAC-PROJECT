@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+
+{% block title %}Customer Relationship Management - SmartRetail AI{% endblock %}
+{% block page_title %}Customer Accounts & Loyalty{% endblock %}
+{% block page_subtitle %}Manage retail shoppers, contact details, purchase frequency & lifetime spending{% endblock %}
+
+{% block content %}
+
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 16px;">
+    <div style="max-width: 460px; flex: 1;">
+        <input type="text" class="form-control" placeholder="Search customers by name, phone or email..." oninput="filterCustomerRows(this.value)">
+    </div>
+    <button class="btn btn-primary" onclick="openModal('addCustomerModal')">
+        ➕ Add New Customer
+    </button>
+</div>
+
+<!-- Customers Table Card -->
+<div class="card">
+    <div class="card-header">
+        <h3>👥 Registered Shoppers Directory ({{ customers|length }} Customers)</h3>
+        <span class="badge badge-success">Active Loyalty Registry</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="modern-table" id="customersTable">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">ID</th>
+                        <th>Customer Name</th>
+                        <th>Contact Number</th>
+                        <th>Email Address</th>
+                        <th>Address</th>
+                        <th>Total Orders</th>
+                        <th>Lifetime Spend</th>
+                        <th>Last Visited</th>
+                        <th style="text-align: right; width: 140px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in customers %}
+                    <tr data-searchable>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-muted);">
+                            #{{ c.customer_id }}
+                        </td>
+                        <td>
+                            <strong style="font-size: 14px;">{{ c.customer_name }}</strong>
+                        </td>
+                        <td>
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+                                {{ c.phone or 'N/A' }}
+                            </span>
+                        </td>
+                        <td style="color: var(--text-secondary); font-size: 12.5px;">{{ c.email or '-' }}</td>
+                        <td style="color: var(--text-muted); font-size: 12px; max-width: 180px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
+                            {{ c.address or '-' }}
+                        </td>
+                        <td>
+                            <span class="badge badge-purple">{{ c.total_orders }} orders</span>
+                        </td>
+                        <td style="font-weight: 800; color: var(--primary);">
+                            {{ c.total_spent|currency }}
+                        </td>
+                        <td style="font-size: 12px; color: var(--text-muted);">
+                            {{ c.last_order_date|datetime_format if c.last_order_date else 'No purchases' }}
+                        </td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <button class="btn btn-outline btn-sm" onclick="viewCustomerHistory({{ c.customer_id }}, '{{ c.customer_name }}')" title="View Purchase History">
+                                🧾
+                            </button>
+                            <button class="btn btn-outline btn-sm" onclick='openEditCustomerModal({{ c|tojson }})' title="Edit Customer">
+                                ✏️
+                            </button>
+                            {% if 'Walk-in' not in c.customer_name %}
+                            <form action="{{ url_for('customers.delete_customer', customer_id=c.customer_id) }}" method="POST" style="display: inline;" onsubmit="return confirm('Delete customer record?');">
+                                <button type="submit" class="btn btn-outline btn-sm" style="color: var(--rose);" title="Delete Customer">
+                                    🗑️
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" style="text-align: center; color: var(--text-muted); padding: 32px;">
+                            No customer records found.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== ADD CUSTOMER MODAL ==================== -->
+<div class="modal-backdrop" id="addCustomerModal">
+    <div class="modal-dialog">
+        <form action="{{ url_for('customers.add_customer') }}" method="POST">
+            <div class="modal-header">
+                <h3>Add New Customer</h3>
+                <button type="button" class="modal-close-btn" onclick="closeModal('addCustomerModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Full Name *</label>
+                    <input type="text" name="customer_name" class="form-control" placeholder="e.g. Anjali Sharma" required>
+                </div>
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label class="form-label">Phone Number</label>
+                        <input type="tel" name="phone" class="form-control" placeholder="10-digit mobile">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Email Address</label>
+                        <input type="email" name="email" class="form-control" placeholder="name@email.com">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Postal / Residential Address</label>
+                    <textarea name="address" class="form-control" rows="2" placeholder="Street, City, Landmark..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('addCustomerModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Customer</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== EDIT CUSTOMER MODAL ==================== -->
+<div class="modal-backdrop" id="editCustomerModal">
+    <div class="modal-dialog">
+        <form id="editCustomerForm" method="POST">
+            <div class="modal-header">
+                <h3>Edit Customer Profile</h3>
+                <button type="button" class="modal-close-btn" onclick="closeModal('editCustomerModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Full Name *</label>
+                    <input type="text" id="edit_cust_name" name="customer_name" class="form-control" required>
+                </div>
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label class="form-label">Phone Number</label>
+                        <input type="tel" id="edit_cust_phone" name="phone" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Email Address</label>
+                        <input type="email" id="edit_cust_email" name="email" class="form-control">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Postal / Residential Address</label>
+                    <textarea id="edit_cust_address" name="address" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('editCustomerModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Profile</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== CUSTOMER PURCHASE HISTORY MODAL ==================== -->
+<div class="modal-backdrop" id="customerHistoryModal">
+    <div class="modal-dialog" style="max-width: 650px;">
+        <div class="modal-header">
+            <h3>🧾 Purchase History: <span id="historyCustomerName"></span></h3>
+            <button type="button" class="modal-close-btn" onclick="closeModal('customerHistoryModal')">&times;</button>
+        </div>
+        <div class="modal-body" style="padding: 0;">
+            <div class="table-responsive">
+                <table class="modern-table">
+                    <thead>
+                        <tr>
+                            <th>Invoice #</th>
+                            <th>Date & Time</th>
+                            <th>Items</th>
+                            <th>Total Amount</th>
+                            <th>Mode</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody">
+                        <!-- Loaded dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeModal('customerHistoryModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterCustomerRows(query) {
+    const q = query.toLowerCase().trim();
+    const rows = document.querySelectorAll('#customersTable tbody tr[data-searchable]');
+    rows.forEach(r => {
+        r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+}
+
+function openEditCustomerModal(cust) {
+    document.getElementById('editCustomerForm').action = `/customers/edit/${cust.customer_id}`;
+    document.getElementById('edit_cust_name').value = cust.customer_name;
+    document.getElementById('edit_cust_phone').value = cust.phone || '';
+    document.getElementById('edit_cust_email').value = cust.email || '';
+    document.getElementById('edit_cust_address').value = cust.address || '';
+    openModal('editCustomerModal');
+}
+
+function viewCustomerHistory(custId, custName) {
+    document.getElementById('historyCustomerName').textContent = custName;
+    const tbody = document.getElementById('historyTableBody');
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:20px;">Loading history...</td></tr>`;
+    openModal('customerHistoryModal');
+
+    fetch(`/api/customers/${custId}/history`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success && data.sales.length > 0) {
+                let html = '';
+                data.sales.forEach(s => {
+                    html += `
+                        <tr>
+                            <td style="font-family:'JetBrains Mono'; font-weight:600;">INV-${String(s.sale_id).padStart(5, '0')}</td>
+                            <td>${s.sale_date}</td>
+                            <td>${s.items_count} items</td>
+                            <td style="font-weight:700; color:var(--primary);">₹${s.final_amount.toFixed(2)}</td>
+                            <td><span class="badge badge-success">${(s.payment_method || 'CASH').toUpperCase()}</span></td>
+                        </tr>
+                    `;
+                });
+                tbody.innerHTML = html;
+            } else {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:20px;">No purchase records found for this customer.</td></tr>`;
+            }
+        });
+}
+</script>
+{% endblock %}

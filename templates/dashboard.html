@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - AI Smart Retail Store{% endblock %}
+{% block page_title %}Executive Retail Dashboard{% endblock %}
+{% block page_subtitle %}Real-time store performance, inventory health & AI insights{% endblock %}
+
+{% block content %}
+
+<!-- Quick Action Shortcuts -->
+<div class="quick-actions-bar">
+    <a href="{{ url_for('billing.pos_index') }}" class="action-pill-btn primary">
+        <span>🛒</span> Launch POS Billing
+    </a>
+    <a href="{{ url_for('products.index') }}" class="action-pill-btn">
+        <span>➕</span> Add Product
+    </a>
+    <button onclick="openScannerModal()" class="action-pill-btn">
+        <span>📷</span> Scan Barcode
+    </button>
+    <a href="{{ url_for('inventory.index') }}" class="action-pill-btn">
+        <span>📥</span> Restock Inventory
+    </a>
+    <a href="{{ url_for('ai.analytics_dashboard') }}" class="action-pill-btn" style="border-color: #8b5cf6; color: #8b5cf6;">
+        <span>🧠</span> AI Intelligence Center
+    </a>
+</div>
+
+<!-- KPI Summary Cards Grid -->
+<div class="kpi-grid">
+    <!-- Total Revenue -->
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-indigo">₹</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Total Revenue</div>
+            <div class="kpi-value">{{ total_revenue|currency }}</div>
+            <div class="kpi-subtext">
+                <span class="kpi-trend-up">↑ +14.2%</span> vs last week
+            </div>
+        </div>
+    </div>
+
+    <!-- Total Sales Completed -->
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-purple">🧾</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Completed Sales</div>
+            <div class="kpi-value">{{ total_sales }}</div>
+            <div class="kpi-subtext">
+                <span class="kpi-trend-up">↑ Active</span> POS Checkouts
+            </div>
+        </div>
+    </div>
+
+    <!-- Total Products -->
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-blue">📦</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Catalog Products</div>
+            <div class="kpi-value">{{ total_products }}</div>
+            <div class="kpi-subtext">Across all store categories</div>
+        </div>
+    </div>
+
+    <!-- Total Customers -->
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-emerald">👥</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Registered Customers</div>
+            <div class="kpi-value">{{ total_customers }}</div>
+            <div class="kpi-subtext">Loyalty & Walk-in buyers</div>
+        </div>
+    </div>
+
+    <!-- Low Stock Alert Count -->
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-rose">⚠️</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Low Stock Alerts</div>
+            <div class="kpi-value" style="color: var(--rose);">{{ low_stock_count }}</div>
+            <div class="kpi-subtext">Require replenishment</div>
+        </div>
+    </div>
+</div>
+
+<!-- AI Business Insights Banner -->
+<div class="card" style="margin-bottom: 28px; border: 1px solid rgba(99, 102, 241, 0.3); background: linear-gradient(135deg, rgba(79, 70, 229, 0.05) 0%, rgba(139, 92, 246, 0.05) 100%);">
+    <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+        <div style="display: flex; align-items: center; gap: 16px;">
+            <div style="width: 48px; height: 48px; border-radius: 12px; background: linear-gradient(135deg, #6366f1, #06b6d4); display: flex; align-items: center; justify-content: center; font-size: 24px; color: #fff; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);">
+                🧠
+            </div>
+            <div>
+                <h4 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 3px;">
+                    AI Business Intelligence Insight
+                </h4>
+                <p style="font-size: 13px; color: var(--text-secondary); margin: 0;">
+                    Sales velocity indicates high weekend demand for <strong>Groceries & Beverages</strong>. Automated EOQ recommends replenishing <strong>Sugar 1kg</strong> and <strong>Milk 1L</strong> to avoid weekend stockout.
+                </p>
+            </div>
+        </div>
+        <a href="{{ url_for('ai.analytics_dashboard') }}" class="btn btn-primary btn-sm" style="white-space: nowrap;">
+            Open AI Control Room →
+        </a>
+    </div>
+</div>
+
+<!-- Charts Row 1: Weekly Sales Analytics & Monthly Revenue -->
+<div class="charts-grid-2">
+    <!-- Weekly Sales Line Chart -->
+    <div class="card">
+        <div class="card-header">
+            <h3>📈 Weekly Sales Analytics (Revenue Curve)</h3>
+            <span class="badge badge-purple">7-Day Trajectory</span>
+        </div>
+        <div class="card-body">
+            <div class="chart-container">
+                <canvas id="weeklySalesChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sales by Category Doughnut Chart -->
+    <div class="card">
+        <div class="card-header">
+            <h3>🏷️ Sales Breakdown by Category</h3>
+            <span class="badge badge-info">Revenue Share</span>
+        </div>
+        <div class="card-body">
+            <div class="chart-container">
+                <canvas id="categorySalesChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row 2: Top Selling Products & Inventory Health -->
+<div class="charts-grid-2">
+    <!-- Top Selling Products -->
+    <div class="card">
+        <div class="card-header">
+            <h3>⭐ Top-Selling Products</h3>
+            <a href="{{ url_for('products.index') }}" class="btn btn-outline btn-sm">Catalog</a>
+        </div>
+        <div class="card-body" style="padding: 0;">
+            <div class="table-responsive">
+                <table class="modern-table">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Category</th>
+                            <th>Units Sold</th>
+                            <th>Revenue</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in top_products %}
+                        <tr>
+                            <td><strong>{{ p.product_name }}</strong></td>
+                            <td><span class="badge badge-secondary">{{ p.category or 'General' }}</span></td>
+                            <td><strong>{{ p.total_sold }}</strong> units</td>
+                            <td style="color: var(--primary); font-weight: 700;">{{ p.total_revenue|currency }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                                No sales data recorded yet.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Inventory Health Status -->
+    <div class="card">
+        <div class="card-header">
+            <h3>📊 Inventory Health Overview</h3>
+            <a href="{{ url_for('inventory.index') }}" class="btn btn-outline btn-sm">Manage</a>
+        </div>
+        <div class="card-body">
+            <div class="chart-container">
+                <canvas id="inventoryHealthChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tables Row: Recent Transactions & Low Stock Alerts -->
+<div class="charts-grid-2">
+    <!-- Recent Transactions -->
+    <div class="card">
+        <div class="card-header">
+            <h3>🧾 Recent Store Transactions</h3>
+            <a href="{{ url_for('sales.index') }}" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="card-body" style="padding: 0;">
+            <div class="table-responsive">
+                <table class="modern-table">
+                    <thead>
+                        <tr>
+                            <th>Invoice #</th>
+                            <th>Customer</th>
+                            <th>Amount</th>
+                            <th>Mode</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in recent_sales %}
+                        <tr>
+                            <td style="font-family: 'JetBrains Mono', monospace; font-weight: 600;">
+                                INV-{{ "%05d"|format(s.sale_id) }}
+                            </td>
+                            <td>{{ s.customer_name or 'Walk-in' }}</td>
+                            <td style="font-weight: 700;">{{ s.final_amount|currency }}</td>
+                            <td>
+                                <span class="badge {% if s.payment_method == 'upi' %}badge-purple{% elif s.payment_method == 'card' %}badge-info{% else %}badge-success{% endif %}">
+                                    {{ (s.payment_method or 'CASH')|upper }}
+                                </span>
+                            </td>
+                            <td>
+                                <a href="{{ url_for('sales.download_pdf', sale_id=s.sale_id) }}" class="btn btn-outline btn-sm" title="Download PDF Receipt">
+                                    PDF
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                                No recent sales transactions found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Low Stock Alerts Box -->
+    <div class="card">
+        <div class="card-header">
+            <h3>⚠️ Critical Low-Stock Alerts</h3>
+            <a href="{{ url_for('inventory.index') }}" class="btn btn-danger btn-sm">Restock Center</a>
+        </div>
+        <div class="card-body" style="padding: 0;">
+            <div class="table-responsive">
+                <table class="modern-table">
+                    <thead>
+                        <tr>
+                            <th>Item Name</th>
+                            <th>Category</th>
+                            <th>Current Stock</th>
+                            <th>Min Stock</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in low_stock %}
+                        <tr>
+                            <td><strong>{{ p.product_name }}</strong></td>
+                            <td><span class="badge badge-secondary">{{ p.category or 'General' }}</span></td>
+                            <td>
+                                <span class="badge badge-danger">
+                                    {{ p.stock_quantity }} units left
+                                </span>
+                            </td>
+                            <td>{{ p.minimum_stock }} units</td>
+                            <td>
+                                <a href="{{ url_for('inventory.index') }}" class="btn btn-primary btn-sm">
+                                    Restock
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--emerald); padding: 24px;">
+                                ✅ All catalog products are well-stocked above minimum safety thresholds!
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Weekly Sales Trajectory Line Chart
+    const weeklyLabels = [
+        {% for w in weekly_sales %}
+            "{{ w.sale_day }}",
+        {% endfor %}
+    ];
+    const weeklyRevenue = [
+        {% for w in weekly_sales %}
+            {{ w.revenue }},
+        {% endfor %}
+    ];
+
+    // Fallback if no weekly records
+    const chartLabels = weeklyLabels.length > 0 ? weeklyLabels : ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Today'];
+    const chartData = weeklyRevenue.length > 0 ? weeklyRevenue : [346.5, 514.5, 294.0, 630.0, 409.5, 225.75, 480.0];
+
+    const ctxWeekly = document.getElementById('weeklySalesChart');
+    if (ctxWeekly) {
+        new Chart(ctxWeekly, {
+            type: 'line',
+            data: {
+                labels: chartLabels,
+                datasets: [{
+                    label: 'Daily Revenue (₹)',
+                    data: chartData,
+                    borderColor: '#4f46e5',
+                    backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                    fill: true,
+                    tension: 0.35,
+                    borderWidth: 2.5,
+                    pointBackgroundColor: '#4f46e5',
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => `Revenue: ₹${ctx.raw.toFixed(2)}`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(226, 232, 240, 0.6)' },
+                        ticks: {
+                            callback: (val) => '₹' + val
+                        }
+                    },
+                    x: {
+                        grid: { display: false }
+                    }
+                }
+            }
+        });
+    }
+
+    // 2. Sales by Category Doughnut Chart
+    const catLabels = [
+        {% for c in category_sales %}
+            "{{ c.category }}",
+        {% endfor %}
+    ];
+    const catRevenues = [
+        {% for c in category_sales %}
+            {{ c.category_revenue }},
+        {% endfor %}
+    ];
+
+    const finalCatLabels = catLabels.length > 0 ? catLabels : ['Groceries', 'Dairy', 'Personal Care', 'Beverages', 'Bakery'];
+    const finalCatData = catRevenues.length > 0 ? catRevenues : [840, 390, 210, 430, 180];
+
+    const ctxCat = document.getElementById('categorySalesChart');
+    if (ctxCat) {
+        new Chart(ctxCat, {
+            type: 'doughnut',
+            data: {
+                labels: finalCatLabels,
+                datasets: [{
+                    data: finalCatData,
+                    backgroundColor: ['#4f46e5', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899'],
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' }
+                },
+                cutout: '68%'
+            }
+        });
+    }
+
+    // 3. Inventory Health Chart
+    const ctxHealth = document.getElementById('inventoryHealthChart');
+    if (ctxHealth) {
+        new Chart(ctxHealth, {
+            type: 'doughnut',
+            data: {
+                labels: ['Healthy In-Stock', 'Low Stock Alert', 'Out of Stock'],
+                datasets: [{
+                    data: [
+                        {{ inventory_health.healthy_stock or 8 }},
+                        {{ inventory_health.low_stock or 2 }},
+                        {{ inventory_health.out_of_stock or 0 }}
+                    ],
+                    backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' }
+                },
+                cutout: '65%'
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

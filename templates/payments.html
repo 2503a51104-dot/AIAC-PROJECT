@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}Payment Processing & Reconciliation - SmartRetail AI{% endblock %}
+{% block page_title %}Payments & Cash Ledger{% endblock %}
+{% block page_subtitle %}Multi-channel tender reconciliation: Cash drawer, Credit/Debit cards & UPI{% endblock %}
+
+{% block content %}
+
+<!-- Payment KPI Breakdown Cards -->
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-emerald">₹</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Total Settlements</div>
+            <div class="kpi-value">{{ stats.total_collected|currency }}</div>
+            <div class="kpi-subtext">Net settled revenue</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-indigo">💵</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Cash Drawer</div>
+            <div class="kpi-value">{{ stats.cash_total|currency }}</div>
+            <div class="kpi-subtext">Over-counter cash</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-blue">💳</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Card POS Terminal</div>
+            <div class="kpi-value">{{ stats.card_total|currency }}</div>
+            <div class="kpi-subtext">Debit & Credit cards</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-purple">📱</div>
+        <div class="kpi-content">
+            <div class="kpi-label">UPI QR Settlements</div>
+            <div class="kpi-value">{{ stats.upi_total|currency }}</div>
+            <div class="kpi-subtext">Instant digital scan & pay</div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters Toolbar -->
+<div class="card" style="margin-bottom: 24px;">
+    <div class="card-body" style="padding: 16px 20px;">
+        <form method="GET" action="{{ url_for('payments.index') }}" style="display: flex; gap: 14px; flex-wrap: wrap; align-items: center;">
+            <div>
+                <select name="method" class="form-control" onchange="this.form.submit()">
+                    <option value="all" {% if current_method == 'all' %}selected{% endif %}>All Tender Methods</option>
+                    <option value="cash" {% if current_method == 'cash' %}selected{% endif %}>Cash Tender</option>
+                    <option value="card" {% if current_method == 'card' %}selected{% endif %}>Card POS</option>
+                    <option value="upi" {% if current_method == 'upi' %}selected{% endif %}>UPI Instant</option>
+                </select>
+            </div>
+
+            <div>
+                <select name="status" class="form-control" onchange="this.form.submit()">
+                    <option value="all" {% if current_status == 'all' %}selected{% endif %}>All Settlement Statuses</option>
+                    <option value="completed" {% if current_status == 'completed' %}selected{% endif %}>Completed (Settled)</option>
+                    <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>Pending</option>
+                    <option value="failed" {% if current_status == 'failed' %}selected{% endif %}>Failed</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a href="{{ url_for('payments.index') }}" class="btn btn-outline">Reset</a>
+        </form>
+    </div>
+</div>
+
+<!-- Payments Table Card -->
+<div class="card">
+    <div class="card-header">
+        <h3>💳 Tender Transactions ({{ payments|length }} Payments)</h3>
+        <span class="badge badge-success">Reconciliation Complete</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="modern-table">
+                <thead>
+                    <tr>
+                        <th>Payment ID</th>
+                        <th>Invoice Ref</th>
+                        <th>Settlement Date</th>
+                        <th>Customer</th>
+                        <th>Method</th>
+                        <th>Settled Amount</th>
+                        <th>Status</th>
+                        <th style="text-align: right; width: 140px;">Status Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                    <tr>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-muted);">
+                            #PAY-{{ "%05d"|format(p.payment_id) }}
+                        </td>
+                        <td style="font-family: 'JetBrains Mono', monospace; font-weight: 700; color: var(--primary);">
+                            INV-{{ "%05d"|format(p.sale_id) }}
+                        </td>
+                        <td style="font-size: 12.5px; color: var(--text-secondary);">
+                            {{ p.payment_date|datetime_format }}
+                        </td>
+                        <td><strong>{{ p.customer_name or 'Walk-in Customer' }}</strong></td>
+                        <td>
+                            <span class="badge {% if p.payment_method == 'upi' %}badge-purple{% elif p.payment_method == 'card' %}badge-info{% else %}badge-success{% endif %}">
+                                {{ p.payment_method|upper }}
+                            </span>
+                        </td>
+                        <td style="font-weight: 800; font-size: 14px; color: var(--text-primary);">
+                            {{ p.amount|currency }}
+                        </td>
+                        <td>
+                            <span class="badge {% if p.payment_status == 'completed' %}badge-success{% elif p.payment_status == 'pending' %}badge-warning{% else %}badge-danger{% endif %}">
+                                {{ p.payment_status|upper }}
+                            </span>
+                        </td>
+                        <td style="text-align: right;">
+                            <form action="{{ url_for('payments.update_payment_status', payment_id=p.payment_id) }}" method="POST" style="display: inline-flex; gap: 4px;">
+                                {% if p.payment_status != 'completed' %}
+                                <input type="hidden" name="payment_status" value="completed">
+                                <button type="submit" class="btn btn-outline btn-sm" style="color: var(--emerald);">
+                                    Mark Settled
+                                </button>
+                                {% else %}
+                                <span style="font-size: 11px; color: var(--emerald); font-weight: 600;">✓ Verified</span>
+                                {% endif %}
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 32px;">
+                            No payment records matching your filter criteria.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

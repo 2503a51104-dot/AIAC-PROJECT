@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+
+{% block title %}AI Intelligence & Predictive Analytics - SmartRetail AI{% endblock %}
+{% block page_title %}AI Store Intelligence & Analytics{% endblock %}
+{% block page_subtitle %}Predictive demand forecasting, stockout runway calculations & automated EOQ restock insights{% endblock %}
+
+{% block content %}
+
+<!-- AI Model Status Header Banner -->
+<div class="card" style="margin-bottom: 24px; border: 1px solid rgba(99, 102, 241, 0.4); background: linear-gradient(135deg, rgba(79, 70, 229, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%);">
+    <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+        <div style="display: flex; align-items: center; gap: 18px;">
+            <div style="width: 52px; height: 52px; border-radius: 14px; background: linear-gradient(135deg, #4f46e5, #06b6d4); display: flex; align-items: center; justify-content: center; font-size: 26px; color: #ffffff; box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);">
+                🧠
+            </div>
+            <div>
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+                    <h3 style="font-size: 16px; font-weight: 800; color: var(--text-primary); margin: 0;">
+                        SmartRetail AI Machine Learning Engine
+                    </h3>
+                    <span class="badge badge-purple" style="font-size: 10.5px;">scikit-learn 1.9</span>
+                    <span class="badge badge-success">Online & Learning</span>
+                </div>
+                <p style="font-size: 12.5px; color: var(--text-secondary); margin: 0;">
+                    Statistical linear regression & moving-average demand models trained on store transaction ledgers.
+                </p>
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 12px; align-items: center;">
+            <div style="text-align: right; padding-right: 12px; border-right: 1px solid var(--border-color);">
+                <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Model Confidence</div>
+                <div style="font-size: 18px; font-weight: 800; color: var(--emerald);" id="aiConfidenceDisplay">
+                    {{ forecast.model_confidence }}% R²
+                </div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="retrainModelsBtn" onclick="retrainAiModels()">
+                🔄 Retrain Models
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- AI Intelligence Navigation Tabs -->
+<div class="quick-actions-bar" style="margin-bottom: 24px;">
+    <a href="{{ url_for('ai.analytics_dashboard') }}" class="action-pill-btn {% if active_tab == 'overview' %}primary{% endif %}">
+        <span>⚡</span> Intelligence Overview
+    </a>
+    <a href="{{ url_for('ai.forecast_view') }}" class="action-pill-btn {% if active_tab == 'forecast' %}primary{% endif %}">
+        <span>📈</span> Sales Demand Forecasting
+    </a>
+    <a href="{{ url_for('ai.recommendations_view') }}" class="action-pill-btn {% if active_tab == 'recommendations' %}primary{% endif %}">
+        <span>💡</span> Smart Restock & EOQ Recommendations
+    </a>
+</div>
+
+<!-- ==================== SECTION 1: PREDICTIVE SALES FORECAST ==================== -->
+<div class="card" style="margin-bottom: 28px;">
+    <div class="card-header">
+        <div>
+            <h3>📈 7-Day Revenue Trajectory & Demand Projection</h3>
+            <span style="font-size: 12px; color: var(--text-muted);">
+                Historical actuals vs machine-learning predictive curve
+            </span>
+        </div>
+        <div style="display: flex; gap: 14px; align-items: center;">
+            <div style="font-size: 13px;">
+                <span style="color: var(--text-secondary);">Projected 7-Day Revenue:</span>
+                <strong style="color: var(--primary); font-size: 15px;">₹{{ forecast.predicted_total_revenue }}</strong>
+            </div>
+            <span class="badge {% if forecast.growth_percent >= 0 %}badge-success{% else %}badge-warning{% endif %}">
+                {% if forecast.growth_percent >= 0 %}+{% endif %}{{ forecast.growth_percent }}% Projected Growth
+            </span>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="chart-container" style="height: 340px;">
+            <canvas id="forecastTrajectoryChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== SECTION 2: STOCKOUT RUNWAY & VELOCITY RISK ==================== -->
+<div class="card" style="margin-bottom: 28px;">
+    <div class="card-header">
+        <div>
+            <h3>⚠️ Inventory Velocity & Stockout Risk Analysis</h3>
+            <span style="font-size: 12px; color: var(--text-muted);">
+                Calculates daily burn rate and days of remaining inventory runway before stockout
+            </span>
+        </div>
+        <span class="badge badge-danger">{{ critical_count }} Critical Stockout Risks</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="modern-table">
+                <thead>
+                    <tr>
+                        <th>Product Name</th>
+                        <th>Category</th>
+                        <th>Current Units</th>
+                        <th>Daily Velocity</th>
+                        <th>Runway Left</th>
+                        <th>Projected Depletion</th>
+                        <th>AI Risk Classification</th>
+                        <th style="text-align: right; width: 130px;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in stock_preds %}
+                    <tr>
+                        <td><strong>{{ p.product_name }}</strong></td>
+                        <td><span class="badge badge-secondary">{{ p.category or 'General' }}</span></td>
+                        <td>
+                            <strong style="font-size: 14px; color: {% if p.stock_quantity <= p.minimum_stock %}var(--rose){% else %}var(--text-primary){% endif %};">
+                                {{ p.stock_quantity }}
+                            </strong> units
+                        </td>
+                        <td style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px;">
+                            {{ p.daily_velocity }} units/day
+                        </td>
+                        <td>
+                            <strong style="color: {% if p.days_left <= 3 %}var(--rose){% elif p.days_left <= 7 %}var(--amber){% else %}var(--emerald){% endif %};">
+                                {{ p.days_left }} days
+                            </strong>
+                        </td>
+                        <td style="font-size: 12px; color: var(--text-muted);">
+                            {{ p.depletion_date }}
+                        </td>
+                        <td>
+                            <span class="badge badge-{{ p.risk_color }}">
+                                {{ p.risk_level }}
+                            </span>
+                        </td>
+                        <td style="text-align: right;">
+                            <a href="{{ url_for('inventory.index') }}" class="btn btn-outline btn-sm">
+                                Restock PO
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== SECTION 3: ACTIONABLE RECOMMENDATIONS & EOQ ==================== -->
+{% if recommendations %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h3>💡 Automated EOQ & Margin Optimization Recommendations</h3>
+            <span style="font-size: 12px; color: var(--text-muted);">
+                Economic Order Quantity calculations, slow-moving clearance promos & impulse bundle opportunities
+            </span>
+        </div>
+        <span class="badge badge-info">{{ recommendations|length }} Active Recommendations</span>
+    </div>
+    <div class="card-body">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px;">
+            {% for r in recommendations %}
+            <div class="card" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                <div class="card-body">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+                        <span class="badge {{ r.badge_class }}">{{ r.badge }}</span>
+                        <span style="font-size: 11px; font-weight: 700; color: var(--primary);">
+                            {{ r.priority }} Priority
+                        </span>
+                    </div>
+
+                    <h4 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px;">
+                        {{ r.title }}
+                    </h4>
+
+                    <p style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 14px; line-height: 1.4;">
+                        {{ r.detail }}
+                    </p>
+
+                    <div style="border-top: 1px solid var(--border-color); padding-top: 12px; display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 11.5px; font-weight: 600; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">
+                            {{ r.metric }}
+                        </span>
+                        <a href="{{ url_for('inventory.index') }}" class="btn btn-primary btn-sm">
+                            {{ r.action_text }}
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Forecast Trajectory Multi-series Chart
+    const histDates = {{ forecast.historical_dates|tojson }};
+    const histRev = {{ forecast.historical_revenue|tojson }};
+    const foreDates = {{ forecast.forecast_dates|tojson }};
+    const foreRev = {{ forecast.forecast_revenue|tojson }};
+
+    // Combine timeline
+    const allLabels = [...histDates, ...foreDates];
+    const actualDataPadded = [...histRev, ...new Array(foreDates.length).fill(null)];
+    
+    // Connect forecast line cleanly with last actual point
+    const forecastDataPadded = new Array(histDates.length - 1).fill(null);
+    if (histRev.length > 0) {
+        forecastDataPadded.push(histRev[histRev.length - 1]);
+    }
+    forecastDataPadded.push(...foreRev);
+
+    const ctx = document.getElementById('forecastTrajectoryChart');
+    if (ctx) {
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: allLabels,
+                datasets: [
+                    {
+                        label: 'Historical Actual Sales (₹)',
+                        data: actualDataPadded,
+                        borderColor: '#4f46e5',
+                        backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                        fill: true,
+                        tension: 0.3,
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#4f46e5'
+                    },
+                    {
+                        label: 'AI Predictive Sales Forecast (₹)',
+                        data: forecastDataPadded,
+                        borderColor: '#06b6d4',
+                        backgroundColor: 'rgba(6, 182, 212, 0.08)',
+                        borderDash: [6, 6],
+                        fill: true,
+                        tension: 0.3,
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#06b6d4'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top' },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => `${ctx.dataset.label}: ₹${ctx.raw ? ctx.raw.toFixed(2) : '-'}`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { callback: (v) => '₹' + v },
+                        grid: { color: 'rgba(226, 232, 240, 0.6)' }
+                    },
+                    x: {
+                        grid: { display: false }
+                    }
+                }
+            }
+        });
+    }
+});
+
+function retrainAiModels() {
+    const btn = document.getElementById('retrainModelsBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Retraining...';
+
+    fetch('/api/ai/retrain', { method: 'POST' })
+        .then(res => res.json())
+        .then(data => {
+            btn.disabled = false;
+            btn.textContent = '🔄 Retrain Models';
+            if (data.success) {
+                showToast('success', 'Model Updated', data.message);
+                document.getElementById('aiConfidenceDisplay').textContent = `${data.model_confidence}% R²`;
+            } else {
+                showToast('error', 'Retrain Error', data.message);
+            }
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.textContent = '🔄 Retrain Models';
+            showToast('error', 'Error', 'Failed to communicate with AI model service.');
+        });
+}
+</script>
+{% endblock %}

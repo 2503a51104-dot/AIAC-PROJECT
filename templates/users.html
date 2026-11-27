@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}User Management & Access Control - SmartRetail AI{% endblock %}
+{% block page_title %}User Accounts & Permissions{% endblock %}
+{% block page_subtitle %}Manage store administrators, cashiers, role-based access & credentials{% endblock %}
+
+{% block content %}
+
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+    <div>
+        <p style="color: var(--text-secondary); font-size: 13.5px; margin: 0;">
+            Configure staff cashier logins, POS operators and administrative roles.
+        </p>
+    </div>
+    <button class="btn btn-primary" onclick="openModal('addUserModal')">
+        ➕ Add User Account
+    </button>
+</div>
+
+<!-- Users Table Card -->
+<div class="card">
+    <div class="card-header">
+        <h3>👤 Active Staff & Admin Credentials</h3>
+        <span class="badge badge-purple">Role-Based Security</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="modern-table">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">ID</th>
+                        <th>Username</th>
+                        <th>Role</th>
+                        <th>Created Date</th>
+                        <th style="text-align: right; width: 100px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                    <tr>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-muted);">
+                            #{{ u.user_id }}
+                        </td>
+                        <td>
+                            <strong style="font-size: 14px;">{{ u.username }}</strong>
+                        </td>
+                        <td>
+                            <span class="badge {% if u.role == 'admin' %}badge-purple{% else %}badge-info{% endif %}">
+                                {{ u.role|upper }}
+                            </span>
+                        </td>
+                        <td style="font-size: 12.5px; color: var(--text-muted);">
+                            {{ u.created_at|datetime_format }}
+                        </td>
+                        <td style="text-align: right;">
+                            <form action="{{ url_for('settings.delete_user', user_id=u.user_id) }}" method="POST" onsubmit="return confirm('Delete this user account?');">
+                                <button type="submit" class="btn btn-outline btn-sm" style="color: var(--rose);">
+                                    Delete
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== ADD USER MODAL ==================== -->
+<div class="modal-backdrop" id="addUserModal">
+    <div class="modal-dialog" style="max-width: 440px;">
+        <form action="{{ url_for('settings.add_user') }}" method="POST">
+            <div class="modal-header">
+                <h3>Create New User Account</h3>
+                <button type="button" class="modal-close-btn" onclick="closeModal('addUserModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Username *</label>
+                    <input type="text" name="username" class="form-control" placeholder="e.g. cashier2" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Password *</label>
+                    <input type="password" name="password" class="form-control" placeholder="Strong password" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">User Role</label>
+                    <select name="role" class="form-control">
+                        <option value="staff" selected>Staff / Cashier (POS Access)</option>
+                        <option value="admin">Administrator (Full Access)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('addUserModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Create User</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}

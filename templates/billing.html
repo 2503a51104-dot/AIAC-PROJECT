@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+
+{% block title %}POS Billing Workstation - SmartRetail AI{% endblock %}
+{% block page_title %}Point of Sale (POS) Workstation{% endblock %}
+{% block page_subtitle %}High-speed automated retail checkout, barcode scan & smart billing{% endblock %}
+
+{% block content %}
+
+<div class="pos-layout">
+
+    <!-- ==================== LEFT: PRODUCT CATALOG WORKSTATION ==================== -->
+    <div class="pos-catalog-panel">
+
+        <!-- Search Bar & Scanner Launch Row -->
+        <div class="pos-search-bar-row">
+            <div class="pos-search-input-box">
+                <span class="search-prefix-icon">🔍</span>
+                <input type="text" id="posProductSearch" placeholder="Type product name or scan barcode (Press Enter)..." autofocus>
+            </div>
+            <button class="pos-scanner-btn" onclick="openScannerModal()" title="Open Mobile Camera Scanner">
+                <span>📷</span>
+                <span>Open Scanner</span>
+            </button>
+        </div>
+
+        <!-- Category Filter Pills Scroller -->
+        <div class="category-filter-scroller">
+            <button class="cat-pill active" data-category="All">All Items</button>
+            {% for cat in categories %}
+                <button class="cat-pill" data-category="{{ cat }}">{{ cat }}</button>
+            {% endfor %}
+        </div>
+
+        <!-- Products Grid -->
+        <div class="pos-products-grid" id="posProductsGrid">
+            {% for p in products %}
+            <div class="pos-product-card {% if p.stock_quantity <= 0 %}out-of-stock{% endif %}"
+                 id="prod-card-{{ p.product_id }}"
+                 data-id="{{ p.product_id }}"
+                 data-name="{{ p.product_name }}"
+                 data-barcode="{{ p.barcode or '' }}"
+                 data-category="{{ p.category or 'General' }}"
+                 data-price="{{ p.selling_price }}"
+                 data-stock="{{ p.stock_quantity }}"
+                 onclick='addToCart({
+                     product_id: {{ p.product_id }},
+                     product_name: {{ p.product_name|tojson }},
+                     barcode: {{ (p.barcode or "")|tojson }},
+                     selling_price: {{ p.selling_price }},
+                     stock_quantity: {{ p.stock_quantity }}
+                 })'>
+
+                <div>
+                    <span class="prod-category-tag">{{ p.category or 'General' }}</span>
+                    <h4 class="prod-name">{{ p.product_name }}</h4>
+                    <span class="prod-barcode">🏷️ {{ p.barcode or 'NO BARCODE' }}</span>
+                </div>
+
+                <div class="prod-bottom-row">
+                    <span class="prod-price">{{ p.selling_price|currency }}</span>
+                    <span class="badge {% if p.stock_quantity <= 0 %}badge-danger{% elif p.stock_quantity <= p.minimum_stock %}badge-warning{% else %}badge-success{% endif %}"
+                          id="stock-badge-{{ p.product_id }}">
+                        {{ p.stock_quantity }} in stock
+                    </span>
+                </div>
+            </div>
+            {% else %}
+            <div class="empty-state" style="grid-column: 1 / -1;">
+                <div class="empty-state-icon">📦</div>
+                <h4>No Catalog Products</h4>
+                <p>Add products in the Product Management section to begin billing.</p>
+                <a href="{{ url_for('products.index') }}" class="btn btn-primary">Go to Products</a>
+            </div>
+            {% endfor %}
+        </div>
+
+    </div>
+
+    <!-- ==================== RIGHT: BILLING CART & CHECKOUT ==================== -->
+    <div class="pos-cart-panel">
+
+        <div class="cart-header">
+            <div>
+                <h3>Active Bill</h3>
+                <span class="cart-inv-badge" id="previewInvoiceNo">{{ invoice_preview }}</span>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="clearCart()" title="Empty Cart">
+                Clear Cart
+            </button>
+        </div>
+
+        <!-- Customer Selector -->
+        <div class="cart-customer-row">
+            <select id="cartCustomerSelect">
+                {% for c in customers %}
+                    <option value="{{ c.customer_id }}" {% if 'Walk-in' in c.customer_name %}selected{% endif %}>
+                        {{ c.customer_name }} ({{ c.phone or 'No phone' }})
+                    </option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-secondary btn-sm" onclick="openModal('quickAddCustomerModal')" title="Add New Customer">
+                + New
+            </button>
+        </div>
+
+        <!-- Scrollable Cart Items Container -->
+        <div class="cart-items-scroller" id="cartItemsContainer">
+            <div class="empty-state" id="cartEmptyState">
+                <div class="empty-state-icon">🛒</div>
+                <h4>Cart is Empty</h4>
+                <p>Click on products or scan barcodes to begin billing</p>
+            </div>
+        </div>
+
+        <!-- Cart Summary & Calculation Footer -->
+        <div class="cart-footer">
+
+            <div class="summary-line">
+                <span>Items Count:</span>
+                <strong id="cartItemCount">0 items</strong>
+            </div>
+
+            <div class="summary-line">
+                <span>Subtotal:</span>
+                <span id="cartSubtotalDisplay">₹0.00</span>
+            </div>
+
+            <!-- Tax Selector & Discount Row -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                <div>
+                    <label style="font-size: 11px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 2px;">
+                        GST Tax (%):
+                    </label>
+                    <select id="cartTaxRate" class="form-control" style="padding: 5px 8px; font-size: 12px;">
+                        <option value="0">0% (Exempt)</option>
+                        <option value="5">5% GST</option>
+                        <option value="12">12% GST</option>
+                        <option value="18" selected>18% GST (Standard)</option>
+                        <option value="28">28% GST</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size: 11px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 2px;">
+                        Discount (₹):
+                    </label>
+                    <input type="number" id="cartDiscount" class="form-control" placeholder="0.00" min="0" step="1" style="padding: 5px 8px; font-size: 12px;">
+                </div>
+            </div>
+
+            <div class="summary-line">
+                <span>GST Tax Added:</span>
+                <span id="cartTaxDisplay" style="color: var(--primary);">+₹0.00</span>
+            </div>
+
+            <!-- Grand Total -->
+            <div class="summary-line total-line">
+                <span>Grand Total:</span>
+                <span id="cartGrandTotalDisplay" style="color: var(--primary);">₹0.00</span>
+            </div>
+
+            <!-- Payment Method Tabs -->
+            <div class="payment-method-tabs">
+                <button type="button" class="pay-tab-btn active" data-method="cash">💵 Cash</button>
+                <button type="button" class="pay-tab-btn" data-method="card">💳 Card</button>
+                <button type="button" class="pay-tab-btn" data-method="upi">📱 UPI QR</button>
+            </div>
+
+            <!-- Checkout Action Button -->
+            <button class="btn-checkout-complete" id="checkoutCompleteBtn" onclick="completeSale()">
+                <span>💳 Complete Sale & Print Bill</span>
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- ==================== QUICK ADD CUSTOMER MODAL ==================== -->
+<div class="modal-backdrop" id="quickAddCustomerModal">
+    <div class="modal-dialog" style="max-width: 440px;">
+        <div class="modal-header">
+            <h3>Add New Customer</h3>
+            <button class="modal-close-btn" onclick="closeModal('quickAddCustomerModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">Customer Name *</label>
+                <input type="text" id="quickCustName" class="form-control" placeholder="e.g. Ramesh Gupta" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Phone Number</label>
+                <input type="tel" id="quickCustPhone" class="form-control" placeholder="10-digit mobile number">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Email Address</label>
+                <input type="email" id="quickCustEmail" class="form-control" placeholder="name@example.com">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Billing Address</label>
+                <input type="text" id="quickCustAddress" class="form-control" placeholder="City or local address">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeModal('quickAddCustomerModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="submitQuickCustomer()">Save Customer</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== INVOICE RECEIPT MODAL (THERMAL & A4) ==================== -->
+<div class="modal-backdrop" id="invoiceReceiptModal">
+    <div class="modal-dialog" style="max-width: 520px; background: transparent; border: none; box-shadow: none;">
+        <div class="invoice-card" id="printableInvoiceCard">
+
+            <!-- Store Brand Header -->
+            <div class="invoice-header-branding">
+                <h2>{{ store_name }}</h2>
+                <div style="font-size: 11.5px; color: #64748b; margin-top: 2px;">
+                    {{ store_tagline }}<br/>
+                    {{ store_address }}<br/>
+                    GSTIN: {{ store_gstin }} | Phone: {{ store_phone }}
+                </div>
+            </div>
+
+            <!-- Invoice Meta Grid -->
+            <div class="invoice-meta-grid">
+                <div>
+                    <strong>Invoice #:</strong> <span id="receiptInvoiceNo">-</span><br/>
+                    <strong>Date & Time:</strong> <span id="receiptDate">-</span>
+                </div>
+                <div style="text-align: right;">
+                    <strong>Customer:</strong> <span id="receiptCustomerName">-</span><br/>
+                    <strong>Payment Mode:</strong> <span id="receiptPaymentMethod" style="color: #4f46e5; font-weight: 700;">-</span>
+                </div>
+            </div>
+
+            <!-- Itemized Table -->
+            <table class="invoice-items-table">
+                <thead>
+                    <tr>
+                        <th style="width: 25px;">#</th>
+                        <th>Item</th>
+                        <th style="text-align: center; width: 40px;">Qty</th>
+                        <th style="text-align: right; width: 70px;">Price</th>
+                        <th style="text-align: right; width: 75px;">Total</th>
+                    </tr>
+                </thead>
+                <tbody id="receiptItemsBody">
+                    <!-- Populated dynamically -->
+                </tbody>
+            </table>
+
+            <!-- Summary -->
+            <div class="invoice-summary-box">
+                <div class="summary-line">
+                    <span>Subtotal:</span>
+                    <span id="receiptSubtotal">₹0.00</span>
+                </div>
+                <div class="summary-line">
+                    <span>Discount:</span>
+                    <span id="receiptDiscount">-₹0.00</span>
+                </div>
+                <div class="summary-line">
+                    <span>GST Tax:</span>
+                    <span id="receiptTax">+₹0.00</span>
+                </div>
+                <div class="summary-line" style="font-size: 16px; font-weight: 800; border-top: 1px solid #0f172a; padding-top: 6px; margin-top: 4px;">
+                    <span>Grand Total:</span>
+                    <span id="receiptGrandTotal" style="color: #4f46e5;">₹0.00</span>
+                </div>
+            </div>
+
+            <!-- Dynamic Verification QR Code Container -->
+            <div class="invoice-qr-container">
+                <div class="qr-code-box" id="receiptQrCodeBox"></div>
+                <div style="font-size: 10px; color: #64748b; max-width: 260px;">
+                    Scan with any mobile phone to verify invoice validity and receipt integrity.
+                </div>
+            </div>
+
+            <!-- Modal Action Buttons (Hidden on Print) -->
+            <div class="no-print" style="margin-top: 24px; display: flex; gap: 8px; justify-content: center; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+                <button class="btn btn-primary" onclick="window.print()">
+                    🖨️ Print Receipt
+                </button>
+                <a href="#" id="receiptDownloadPdfBtn" class="btn btn-outline" target="_blank">
+                    📥 Download PDF
+                </a>
+                <button class="btn btn-secondary" onclick="closeModal('invoiceReceiptModal')">
+                    ➕ Next Sale
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/billing.js') }}"></script>
+{% endblock %}

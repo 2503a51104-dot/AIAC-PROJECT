@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+
+{% block title %}Inventory & Stock Control - SmartRetail AI{% endblock %}
+{% block page_title %}Inventory & Stock Operations{% endblock %}
+{% block page_subtitle %}Live stock ledger, stock-in/out replenishment, audits & expiry monitoring{% endblock %}
+
+{% block content %}
+
+<!-- Inventory KPI Cards -->
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-blue">📦</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Total Units on Hand</div>
+            <div class="kpi-value">{{ stats.total_units }}</div>
+            <div class="kpi-subtext">Active warehouse units</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-indigo">₹</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Inventory Cost Value</div>
+            <div class="kpi-value">{{ stats.total_cost_value|currency }}</div>
+            <div class="kpi-subtext">Capital invested</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-emerald">📈</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Retail Valuation</div>
+            <div class="kpi-value">{{ stats.total_retail_value|currency }}</div>
+            <div class="kpi-subtext">Projected gross revenue</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-amber">⚠️</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Low Stock Alerts</div>
+            <div class="kpi-value" style="color: var(--amber);">{{ stats.low_stock_count }}</div>
+            <div class="kpi-subtext">At or below safety threshold</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-rose">⏳</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Expiring Soon</div>
+            <div class="kpi-value" style="color: var(--rose);">{{ stats.expiring_count }}</div>
+            <div class="kpi-subtext">Within next 30 days</div>
+        </div>
+    </div>
+</div>
+
+<!-- Stock Ledger Table Card -->
+<div class="card" style="margin-bottom: 28px;">
+    <div class="card-header">
+        <h3>📊 Real-time Inventory Ledger</h3>
+        <div style="display: flex; gap: 8px;">
+            <button class="btn btn-secondary btn-sm" onclick="filterLedger('all')">All</button>
+            <button class="btn btn-secondary btn-sm" onclick="filterLedger('low')">Low Stock</button>
+            <button class="btn btn-secondary btn-sm" onclick="filterLedger('expiring')">Expiring Soon</button>
+            <button class="btn btn-primary btn-sm" onclick="openStockInModal(null)">+ Stock In</button>
+        </div>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="modern-table" id="inventoryTable">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Barcode</th>
+                        <th>Category</th>
+                        <th>Current Units</th>
+                        <th>Safety Stock</th>
+                        <th>Status</th>
+                        <th>Expiry Status</th>
+                        <th style="text-align: right; width: 180px;">Quick Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in products %}
+                    <tr data-status="{{ p.stock_status|lower }}" data-expiry="{{ p.expiry_status|lower }}" data-searchable>
+                        <td><strong>{{ p.product_name }}</strong></td>
+                        <td style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px;">{{ p.barcode or 'N/A' }}</td>
+                        <td><span class="badge badge-secondary">{{ p.category or 'General' }}</span></td>
+                        <td>
+                            <strong style="font-size: 15px; color: {% if p.stock_quantity <= p.minimum_stock %}var(--rose){% else %}var(--text-primary){% endif %};">
+                                {{ p.stock_quantity }}
+                            </strong>
+                        </td>
+                        <td>{{ p.minimum_stock }} units</td>
+                        <td>
+                            <span class="badge {% if p.stock_status == 'In Stock' %}badge-success{% elif p.stock_status == 'Low Stock' %}badge-warning{% else %}badge-danger{% endif %}">
+                                {{ p.stock_status }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge {% if p.expiry_status == 'Expired' %}badge-danger{% elif p.expiry_status == 'Expiring Soon' %}badge-warning{% else %}badge-success{% endif %}">
+                                {{ p.expiry_status }}
+                            </span>
+                        </td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <button class="btn btn-outline btn-sm" onclick='openStockInModal({{ p|tojson }})' title="Stock In / Restock">
+                                ➕ In
+                            </button>
+                            <button class="btn btn-outline btn-sm" onclick='openStockOutModal({{ p|tojson }})' title="Stock Out / Damage">
+                                ➖ Out
+                            </button>
+                            <button class="btn btn-outline btn-sm" onclick='openAdjustModal({{ p|tojson }})' title="Manual Count Adjustment">
+                                ⚖ Adjust
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Inventory Transaction History Log -->
+<div class="card">
+    <div class="card-header">
+        <h3>📜 Inventory Transaction Audit Log (Latest 25 Operations)</h3>
+        <span class="badge badge-info">Audited Ledger</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="modern-table">
+                <thead>
+                    <tr>
+                        <th>Log ID</th>
+                        <th>Timestamp</th>
+                        <th>Product</th>
+                        <th>Operation</th>
+                        <th>Units</th>
+                        <th>Audit Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in transactions %}
+                    <tr>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-muted);">
+                            #{{ t.transaction_id }}
+                        </td>
+                        <td style="font-size: 12px; color: var(--text-secondary);">
+                            {{ t.transaction_date|datetime_format }}
+                        </td>
+                        <td><strong>{{ t.product_name }}</strong></td>
+                        <td>
+                            <span class="badge {% if t.transaction_type == 'stock_in' %}badge-success{% elif t.transaction_type == 'stock_out' %}badge-danger{% else %}badge-purple{% endif %}">
+                                {{ t.transaction_type|upper }}
+                            </span>
+                        </td>
+                        <td>
+                            <strong>
+                                {% if t.transaction_type == 'stock_in' %}+{% elif t.transaction_type == 'stock_out' %}-{% endif %}{{ t.quantity }}
+                            </strong>
+                        </td>
+                        <td style="color: var(--text-muted); font-size: 12px;">{{ t.notes or '-' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                            No inventory transactions logged yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== STOCK IN MODAL ==================== -->
+<div class="modal-backdrop" id="stockInModal">
+    <div class="modal-dialog">
+        <form action="{{ url_for('inventory.stock_in') }}" method="POST">
+            <div class="modal-header">
+                <h3>Stock In (Replenishment)</h3>
+                <button type="button" class="modal-close-btn" onclick="closeModal('stockInModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Select Product *</label>
+                    <select name="product_id" id="stockInProductSelect" class="form-control" required>
+                        {% for p in products %}
+                            <option value="{{ p.product_id }}">{{ p.product_name }} (Current: {{ p.stock_quantity }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Quantity to Add *</label>
+                    <input type="number" name="quantity" class="form-control" min="1" value="10" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Notes / Supplier Reference</label>
+                    <input type="text" name="notes" class="form-control" placeholder="e.g. Received shipment from Metro FMCG">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('stockInModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Confirm Stock In</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== STOCK OUT MODAL ==================== -->
+<div class="modal-backdrop" id="stockOutModal">
+    <div class="modal-dialog">
+        <form action="{{ url_for('inventory.stock_out') }}" method="POST">
+            <div class="modal-header">
+                <h3>Stock Out (Damage / Loss / Return)</h3>
+                <button type="button" class="modal-close-btn" onclick="closeModal('stockOutModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Select Product *</label>
+                    <select name="product_id" id="stockOutProductSelect" class="form-control" required>
+                        {% for p in products %}
+                            <option value="{{ p.product_id }}">{{ p.product_name }} (Current: {{ p.stock_quantity }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Quantity to Deduct *</label>
+                    <input type="number" name="quantity" class="form-control" min="1" value="1" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Reason for Stock Removal</label>
+                    <select name="notes" class="form-control">
+                        <option value="Damaged in transit / handling">Damaged in transit / handling</option>
+                        <option value="Expired package disposed">Expired package disposed</option>
+                        <option value="Returned to vendor for credit">Returned to vendor for credit</option>
+                        <option value="Inventory shrinkage / discrepancy">Inventory shrinkage / discrepancy</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('stockOutModal')">Cancel</button>
+                <button type="submit" class="btn btn-danger">Confirm Stock Out</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== ADJUST STOCK MODAL ==================== -->
+<div class="modal-backdrop" id="adjustModal">
+    <div class="modal-dialog">
+        <form action="{{ url_for('inventory.adjust_stock') }}" method="POST">
+            <div class="modal-header">
+                <h3>Audit Adjustment (Physical Count Override)</h3>
+                <button type="button" class="modal-close-btn" onclick="closeModal('adjustModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Product *</label>
+                    <select name="product_id" id="adjustProductSelect" class="form-control" required>
+                        {% for p in products %}
+                            <option value="{{ p.product_id }}">{{ p.product_name }} (System: {{ p.stock_quantity }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">New Verified Physical Count *</label>
+                    <input type="number" name="new_quantity" id="adjustNewQuantity" class="form-control" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Audit Notes</label>
+                    <input type="text" name="notes" class="form-control" placeholder="e.g. Monthly stock count audit">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('adjustModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Adjustment</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterLedger(mode) {
+    const rows = document.querySelectorAll('#inventoryTable tbody tr');
+    rows.forEach(r => {
+        if (mode === 'all') {
+            r.style.display = '';
+        } else if (mode === 'low') {
+            const status = r.getAttribute('data-status');
+            r.style.display = (status.includes('low') || status.includes('out')) ? '' : 'none';
+        } else if (mode === 'expiring') {
+            const exp = r.getAttribute('data-expiry');
+            r.style.display = (exp.includes('soon') || exp.includes('expired')) ? '' : 'none';
+        }
+    });
+}
+
+function openStockInModal(prod) {
+    if (prod) {
+        document.getElementById('stockInProductSelect').value = prod.product_id;
+    }
+    openModal('stockInModal');
+}
+
+function openStockOutModal(prod) {
+    if (prod) {
+        document.getElementById('stockOutProductSelect').value = prod.product_id;
+    }
+    openModal('stockOutModal');
+}
+
+function openAdjustModal(prod) {
+    if (prod) {
+        document.getElementById('adjustProductSelect').value = prod.product_id;
+        document.getElementById('adjustNewQuantity').value = prod.stock_quantity;
+    }
+    openModal('adjustModal');
+}
+</script>
+{% endblock %}

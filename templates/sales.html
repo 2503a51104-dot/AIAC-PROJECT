@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+
+{% block title %}Sales History & Invoicing - SmartRetail AI{% endblock %}
+{% block page_title %}Sales & Invoicing History{% endblock %}
+{% block page_subtitle %}Audit electronic invoices, payment reconciliation & customer bills{% endblock %}
+
+{% block content %}
+
+<!-- Sales KPI Overview -->
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-indigo">₹</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Gross Revenue</div>
+            <div class="kpi-value">{{ summary.total_revenue|currency }}</div>
+            <div class="kpi-subtext">Total sales value</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-purple">🧾</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Total Invoices</div>
+            <div class="kpi-value">{{ summary.total_sales_count }}</div>
+            <div class="kpi-subtext">Completed sales transactions</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-blue">📊</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Average Order Value</div>
+            <div class="kpi-value">{{ summary.avg_ticket_size|currency }}</div>
+            <div class="kpi-subtext">Average basket size</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon-box kpi-icon-emerald">🏷️</div>
+        <div class="kpi-content">
+            <div class="kpi-label">Discounts Awarded</div>
+            <div class="kpi-value">{{ summary.total_discounts_given|currency }}</div>
+            <div class="kpi-subtext">Promotional incentives</div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters & Search Toolbar -->
+<div class="card" style="margin-bottom: 24px;">
+    <div class="card-body" style="padding: 16px 20px;">
+        <form method="GET" action="{{ url_for('sales.index') }}" style="display: flex; gap: 14px; flex-wrap: wrap; align-items: center;">
+            
+            <div style="flex: 1; min-width: 220px;">
+                <input type="text" name="q" class="form-control" placeholder="Search by customer name or invoice #..." value="{{ search_query }}">
+            </div>
+
+            <div>
+                <select name="date_filter" class="form-control" onchange="this.form.submit()">
+                    <option value="all" {% if current_date_filter == 'all' %}selected{% endif %}>All Time</option>
+                    <option value="today" {% if current_date_filter == 'today' %}selected{% endif %}>Today</option>
+                    <option value="yesterday" {% if current_date_filter == 'yesterday' %}selected{% endif %}>Yesterday</option>
+                    <option value="week" {% if current_date_filter == 'week' %}selected{% endif %}>Last 7 Days</option>
+                    <option value="month" {% if current_date_filter == 'month' %}selected{% endif %}>Last 30 Days</option>
+                </select>
+            </div>
+
+            <div>
+                <select name="payment_method" class="form-control" onchange="this.form.submit()">
+                    <option value="all" {% if current_payment_filter == 'all' %}selected{% endif %}>All Payment Modes</option>
+                    <option value="cash" {% if current_payment_filter == 'cash' %}selected{% endif %}>Cash</option>
+                    <option value="card" {% if current_payment_filter == 'card' %}selected{% endif %}>Card</option>
+                    <option value="upi" {% if current_payment_filter == 'upi' %}selected{% endif %}>UPI</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a href="{{ url_for('sales.index') }}" class="btn btn-outline">Reset</a>
+            
+            <div style="margin-left: auto;">
+                <a href="{{ url_for('reports.export_csv') }}" class="btn btn-secondary">
+                    📥 Export CSV
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Sales Transactions Table Card -->
+<div class="card">
+    <div class="card-header">
+        <h3>🧾 Invoices & Sales Ledger ({{ sales|length }} Records)</h3>
+        <span class="badge badge-success">Audited Transactions</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="modern-table">
+                <thead>
+                    <tr>
+                        <th>Invoice #</th>
+                        <th>Date & Time</th>
+                        <th>Customer</th>
+                        <th>Contact</th>
+                        <th>Items</th>
+                        <th>Subtotal</th>
+                        <th>Tax</th>
+                        <th>Total Paid</th>
+                        <th>Method</th>
+                        <th style="text-align: right; width: 140px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in sales %}
+                    <tr>
+                        <td style="font-family: 'JetBrains Mono', monospace; font-weight: 700; color: var(--primary);">
+                            INV-{{ "%05d"|format(s.sale_id) }}
+                        </td>
+                        <td style="font-size: 12.5px; color: var(--text-secondary);">
+                            {{ s.sale_date|datetime_format }}
+                        </td>
+                        <td>
+                            <strong>{{ s.customer_name or 'Walk-in Customer' }}</strong>
+                        </td>
+                        <td style="font-size: 12px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">
+                            {{ s.customer_phone or '-' }}
+                        </td>
+                        <td>
+                            <span class="badge badge-secondary">{{ s.items_count }} items</span>
+                        </td>
+                        <td>{{ s.total_amount|currency }}</td>
+                        <td style="color: var(--primary);">+{{ s.tax_amount|currency }}</td>
+                        <td style="font-weight: 800; font-size: 14px; color: var(--text-primary);">
+                            {{ s.final_amount|currency }}
+                        </td>
+                        <td>
+                            <span class="badge {% if s.payment_method == 'upi' %}badge-purple{% elif s.payment_method == 'card' %}badge-info{% else %}badge-success{% endif %}">
+                                {{ (s.payment_method or 'CASH')|upper }}
+                            </span>
+                        </td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <button class="btn btn-outline btn-sm" onclick="viewInvoiceModal({{ s.sale_id }})" title="View Invoice">
+                                👁️ View
+                            </button>
+                            <a href="{{ url_for('sales.download_pdf', sale_id=s.sale_id) }}" class="btn btn-outline btn-sm" title="Download PDF">
+                                📥 PDF
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 32px;">
+                            No sales transactions matching your filters.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== VIEW INVOICE MODAL ==================== -->
+<div class="modal-backdrop" id="viewInvoiceModal">
+    <div class="modal-dialog" style="max-width: 520px; background: transparent; border: none; box-shadow: none;">
+        <div class="invoice-card">
+
+            <div class="invoice-header-branding">
+                <h2>{{ store_name }}</h2>
+                <div style="font-size: 11.5px; color: #64748b; margin-top: 2px;">
+                    {{ store_tagline }}<br/>
+                    {{ store_address }}<br/>
+                    GSTIN: {{ store_gstin }} | Phone: {{ store_phone }}
+                </div>
+            </div>
+
+            <div class="invoice-meta-grid">
+                <div>
+                    <strong>Invoice #:</strong> <span id="vReceiptInvoiceNo">-</span><br/>
+                    <strong>Date & Time:</strong> <span id="vReceiptDate">-</span>
+                </div>
+                <div style="text-align: right;">
+                    <strong>Customer:</strong> <span id="vReceiptCustomerName">-</span><br/>
+                    <strong>Payment Mode:</strong> <span id="vReceiptPaymentMethod" style="color: #4f46e5; font-weight: 700;">-</span>
+                </div>
+            </div>
+
+            <table class="invoice-items-table">
+                <thead>
+                    <tr>
+                        <th style="width: 25px;">#</th>
+                        <th>Item</th>
+                        <th style="text-align: center; width: 40px;">Qty</th>
+                        <th style="text-align: right; width: 70px;">Price</th>
+                        <th style="text-align: right; width: 75px;">Total</th>
+                    </tr>
+                </thead>
+                <tbody id="vReceiptItemsBody">
+                    <!-- Populated dynamically -->
+                </tbody>
+            </table>
+
+            <div class="invoice-summary-box">
+                <div class="summary-line">
+                    <span>Subtotal:</span>
+                    <span id="vReceiptSubtotal">₹0.00</span>
+                </div>
+                <div class="summary-line">
+                    <span>Discount:</span>
+                    <span id="vReceiptDiscount">-₹0.00</span>
+                </div>
+                <div class="summary-line">
+                    <span>GST Tax:</span>
+                    <span id="vReceiptTax">+₹0.00</span>
+                </div>
+                <div class="summary-line" style="font-size: 16px; font-weight: 800; border-top: 1px solid #0f172a; padding-top: 6px; margin-top: 4px;">
+                    <span>Grand Total:</span>
+                    <span id="vReceiptGrandTotal" style="color: #4f46e5;">₹0.00</span>
+                </div>
+            </div>
+
+            <div class="invoice-qr-container">
+                <div class="qr-code-box" id="vReceiptQrCodeBox"></div>
+                <div style="font-size: 10px; color: #64748b; max-width: 260px;">
+                    Scan with any mobile camera to verify invoice authenticity.
+                </div>
+            </div>
+
+            <div class="no-print" style="margin-top: 24px; display: flex; gap: 8px; justify-content: center; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+                <button class="btn btn-primary" onclick="window.print()">
+                    🖨️ Print
+                </button>
+                <a href="#" id="vReceiptDownloadPdfBtn" class="btn btn-outline" target="_blank">
+                    📥 Download PDF
+                </a>
+                <button class="btn btn-secondary" onclick="closeModal('viewInvoiceModal')">
+                    Close
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function viewInvoiceModal(saleId) {
+    fetch(`/api/sales/${saleId}/invoice`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                document.getElementById('vReceiptInvoiceNo').textContent = data.invoice_no;
+                document.getElementById('vReceiptDate').textContent = data.sale_date;
+                document.getElementById('vReceiptCustomerName').textContent = data.customer_name;
+                document.getElementById('vReceiptPaymentMethod').textContent = data.payment_method.toUpperCase();
+
+                let html = '';
+                data.items.forEach((it, idx) => {
+                    html += `
+                        <tr>
+                            <td>${idx + 1}</td>
+                            <td><strong>${it.product_name}</strong></td>
+                            <td style="text-align:center;">${it.quantity}</td>
+                            <td style="text-align:right;">₹${it.price.toFixed(2)}</td>
+                            <td style="text-align:right;"><strong>₹${it.subtotal.toFixed(2)}</strong></td>
+                        </tr>
+                    `;
+                });
+                document.getElementById('vReceiptItemsBody').innerHTML = html;
+
+                document.getElementById('vReceiptSubtotal').textContent = `₹${data.total_amount.toFixed(2)}`;
+                document.getElementById('vReceiptDiscount').textContent = `-₹${data.discount.toFixed(2)}`;
+                document.getElementById('vReceiptTax').textContent = `+₹${data.tax_amount.toFixed(2)}`;
+                document.getElementById('vReceiptGrandTotal').textContent = `₹${data.final_amount.toFixed(2)}`;
+
+                document.getElementById('vReceiptDownloadPdfBtn').href = `/sales/${saleId}/pdf`;
+
+                const qrBox = document.getElementById('vReceiptQrCodeBox');
+                qrBox.innerHTML = '';
+                if (typeof QRCode !== 'undefined') {
+                    new QRCode(qrBox, {
+                        text: data.qr_payload,
+                        width: 100,
+                        height: 100,
+                        colorDark: "#0f172a",
+                        colorLight: "#ffffff",
+                        correctLevel: QRCode.CorrectLevel.M
+                    });
+                }
+
+                openModal('viewInvoiceModal');
+            } else {
+                showToast('error', 'Error', 'Could not load invoice details');
+            }
+        });
+}
+</script>
+{% endblock %}
